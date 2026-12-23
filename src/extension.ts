@@ -6,6 +6,9 @@ import { EnvIndex, isEnvFile } from "./envIndex";
 import {
     EnvDefinitionProvider,
     EnvHoverProvider,
+    EnvLinkProvider,
+    OPEN_USAGES,
+    openUsages,
     showVariables,
 } from "./navigation";
 import { UsageStatusBar } from "./statusBar";
@@ -69,6 +72,15 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerHoverProvider(
             allFiles,
             new EnvHoverProvider(index)
+        ),
+        vscode.languages.registerDocumentLinkProvider(
+            allFiles,
+            new EnvLinkProvider()
+        ),
+        vscode.commands.registerCommand(
+            OPEN_USAGES,
+            (...args: Parameters<typeof openUsages>[1]) =>
+                openUsages(index, args)
         ),
         vscode.commands.registerCommand(SHOW_VARIABLES, () =>
             showVariables(index)

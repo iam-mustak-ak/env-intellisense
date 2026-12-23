@@ -8,6 +8,13 @@ and uses [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.2.1] - 2026-12-24
+
+### Fixed
+
+-   Ctrl / Cmd + Click on a URL value in an env file opened the browser. It now goes to the code that uses the variable, and only opens the URL if the variable is unused.
+-   Ctrl / Cmd + Click and the hover card work anywhere on a variable's line again, not only on its name.
+
 ## [1.2.0] - 2026-12-23
 
 ### Added

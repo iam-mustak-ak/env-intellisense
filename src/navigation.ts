@@ -6,6 +6,12 @@ import { EnvReference } from "./references";
 
 const MAX_HOVER_USAGES = 15;
 
+/** Internal command behind the links created by `EnvLinkProvider`. */
+export const OPEN_USAGES = "env-intellisense-prime.openUsages";
+
+// The URLs that VS Code itself turns into links.
+const URL_PATTERN = /\b(?:https?|file):\/\/[^\s"'`]+/gi;
+
 type Target = {
     name: string;
     range: vscode.Range;
@@ -28,19 +34,24 @@ function targetAt(
 ): Target | undefined {
     const text = document.getText();
 
-    if (isEnvFile(document.uri)) {
-        for (const entry of parseEnv(text)) {
-            const range = entryRange(entry);
-            if (range.contains(position)) {
-                return { name: entry.key, range, isDefinition: true };
-            }
-        }
-    }
-
+    // Checked first, so that `${VAR}` inside a value refers to VAR.
     for (const reference of referencesIn(document.uri, text)) {
         const range = usageRange(reference);
         if (range.contains(position)) {
             return { name: reference.name, range, isDefinition: false };
+        }
+    }
+
+    if (isEnvFile(document.uri)) {
+        for (const entry of parseEnv(text)) {
+            // Anywhere on the assignment counts, not only the key.
+            const range = new vscode.Range(
+                new vscode.Position(entry.line, entry.keyStart),
+                document.lineAt(entry.endLine).range.end
+            );
+            if (range.contains(position)) {
+                return { name: entry.key, range, isDefinition: true };
+            }
         }
     }
     return undefined;
@@ -58,6 +69,14 @@ export class EnvDefinitionProvider implements vscode.DefinitionProvider {
         if (!target) {
             return undefined;
         }
+        // Ctrl + Click on a URL is handled by EnvLinkProvider. Answering here
+        // as well would navigate twice.
+        if (
+            target.isDefinition &&
+            urlRanges(document, position.line).some((r) => r.contains(position))
+        ) {
+            return undefined;
+        }
         const locations = target.isDefinition
             ? this.index
                   .usagesOf(target.name)
@@ -71,6 +90,80 @@ export class EnvDefinitionProvider implements vscode.DefinitionProvider {
             targetUri: uri,
             targetRange: range,
         }));
+    }
+}
+
+function urlRanges(document: vscode.TextDocument, line: number) {
+    return [...document.lineAt(line).text.matchAll(URL_PATTERN)].map(
+        (match) =>
+            new vscode.Range(
+                line,
+                match.index,
+                line,
+                match.index + match[0].length
+            )
+    );
+}
+
+/**
+ * VS Code opens URLs in the browser on Ctrl + Click. In env files, replace
+ * those links with ones that lead to the usages of the variable.
+ */
+export class EnvLinkProvider implements vscode.DocumentLinkProvider {
+    provideDocumentLinks(
+        document: vscode.TextDocument
+    ): vscode.DocumentLink[] | undefined {
+        if (!isEnvFile(document.uri)) {
+            return undefined;
+        }
+        const links: vscode.DocumentLink[] = [];
+        for (const entry of parseEnv(document.getText())) {
+            for (let line = entry.line; line <= entry.endLine; line++) {
+                for (const range of urlRanges(document, line)) {
+                    const args = [
+                        document.uri.toString(),
+                        entry.key,
+                        entry.line,
+                        entry.keyStart,
+                        document.getText(range),
+                    ];
+                    const link = new vscode.DocumentLink(
+                        range,
+                        vscode.Uri.parse(
+                            `command:${OPEN_USAGES}?${encodeURIComponent(JSON.stringify(args))}`
+                        )
+                    );
+                    link.tooltip = `Show where ${entry.key} is used`;
+                    links.push(link);
+                }
+            }
+        }
+        return links;
+    }
+}
+
+/** Go to the only usage, list several, or open the URL if there are none. */
+export async function openUsages(
+    index: EnvIndex,
+    [file, name, line, column, url]: [string, string, number, number, string]
+) {
+    if (!index.ready) {
+        await index.scan();
+    }
+    const usages = index.usagesOf(name);
+    if (usages.length === 0) {
+        await vscode.env.openExternal(vscode.Uri.parse(url));
+    } else if (usages.length === 1) {
+        await vscode.window.showTextDocument(usages[0].uri, {
+            selection: usageRange(usages[0]),
+        });
+    } else {
+        await vscode.commands.executeCommand(
+            "editor.action.showReferences",
+            vscode.Uri.parse(file),
+            new vscode.Position(line, column),
+            usages.map((u) => new vscode.Location(u.uri, usageRange(u)))
+        );
     }
 }
 

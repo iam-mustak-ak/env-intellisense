@@ -8,7 +8,7 @@ See **where every environment variable is used**, right inside your `.env` files
 
 -   **Usage at a glance.** Each variable gets a label with its number of uses and the files that use it. Unused variables stand out in amber.
 -   **Hover card.** Hover a variable in an env file or in code to see where it is defined and every line that uses it. The card never shows values.
--   **Go to definition, both ways.** Ctrl/Cmd + Click a key in an env file to jump to its usages, or a reference in code to jump to the env files that define it.
+-   **Go to definition, both ways.** Ctrl/Cmd + Click anywhere on a variable in an env file, including URL values, to go to its usages, or a reference in code to jump to the env files that define it.
 -   **Autocomplete** after `process.env.`, `import.meta.env.`, `os.getenv("`, `ENV["`, `${` and more.
 -   **Status bar summary** with the number of variables and unused variables in the open env file. Click it, or run **Env Intellisense: Show Variable Usage**, to browse all variables.
 -   **Live updates** as you type, including unsaved changes. Only the changed file is scanned again.

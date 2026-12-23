@@ -50,6 +50,32 @@ suite("Extension", () => {
         assert.deepStrictEqual(await definitions("api/main.py", 2, 20), [".env", "staging.env"]);
     });
 
+    test("the whole assignment leads to the usages", async () => {
+        // Value of DATABASE_URL, last line of PRIVATE_KEY, ${APP_NAME}
+        assert.strictEqual((await definitions(".env", 1, 30)).length, 4);
+        assert.deepStrictEqual(await definitions(".env", 7, 3), ["src/auth/index.ts"]);
+        assert.deepStrictEqual(await definitions(".env", 9, 20), [".env"]);
+    });
+
+    test("URLs in env files lead to the usages, not the browser", async () => {
+        const uri = file(".env");
+        const links = await vscode.commands.executeCommand<vscode.DocumentLink[]>(
+            "vscode.executeLinkProvider", uri
+        );
+        const link = links.find((l) => l.range.start.line === 4)!;
+        assert.strictEqual(link.target?.scheme, "command");
+        assert.deepStrictEqual(await definitions(".env", 4, 15), []);
+
+        const [command, args] = [link.target!.path, JSON.parse(link.target!.query)];
+        await vscode.commands.executeCommand(command, ...args);
+        const editor = vscode.window.activeTextEditor!;
+        assert.strictEqual(
+            vscode.workspace.asRelativePath(editor.document.uri),
+            "src/auth/index.ts"
+        );
+        assert.strictEqual(editor.document.getText(editor.selection), "API_URL");
+    });
+
     test("completes variable names", async () => {
         await vscode.workspace.openTextDocument(file("src/app.ts"));
         const list = await vscode.commands.executeCommand<vscode.CompletionList>(

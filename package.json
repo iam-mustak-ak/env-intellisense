@@ -2,7 +2,7 @@
     "name": "env-intellisense-prime",
     "displayName": "Env Intellisense",
     "description": "IntelliSense, usage tracking and navigation for environment variables, for every common .env format and 25+ languages.",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "icon": "images/icon.png",
     "publisher": "MustakAhmedKhan",
     "engines": {
