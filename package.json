@@ -1,8 +1,8 @@
 {
     "name": "env-intellisense-prime",
     "displayName": "Env Intellisense",
-    "description": "IntelliSense and usage tracking for environment variables from .env files, with inline usage counts, file paths, and quick navigation to variable usage.",
-    "version": "1.1.3",
+    "description": "IntelliSense, usage tracking and navigation for environment variables, for every common .env format and 25+ languages.",
+    "version": "1.2.0",
     "icon": "images/icon.png",
     "publisher": "MustakAhmedKhan",
     "engines": {
@@ -13,19 +13,110 @@
         "Other"
     ],
     "activationEvents": [
-        "onStartupFinished",
-        "onLanguage:javascript",
-        "onLanguage:typescript",
-        "onLanguage:javascriptreact",
-        "onLanguage:typescriptreact",
-        "workspaceContains:.env"
+        "onStartupFinished"
     ],
     "main": "./dist/extension.js",
     "contributes": {
         "commands": [
             {
                 "command": "env-intellisense-prime.envIntellisense",
-                "title": "Env Intellisense"
+                "title": "Show Variable Usage",
+                "category": "Env Intellisense"
+            }
+        ],
+        "configuration": {
+            "title": "Env Intellisense",
+            "properties": {
+                "envIntellisense.inlineUsage.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show how often each variable is used next to it in env files."
+                },
+                "envIntellisense.inlineUsage.maxFiles": {
+                    "type": "integer",
+                    "default": 3,
+                    "minimum": 0,
+                    "description": "How many file names to list next to the usage count. Use 0 to show only the count."
+                },
+                "envIntellisense.envFileNames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "pattern": "^[^/\\\\{},]+$"
+                    },
+                    "default": [],
+                    "markdownDescription": "Additional file names to treat as env files. `*` matches any text, for example `settings.*.conf`."
+                },
+                "envIntellisense.excludeFolders": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "pattern": "^[^/\\\\{},]+$"
+                    },
+                    "default": [
+                        "node_modules",
+                        ".git",
+                        "dist",
+                        "build",
+                        "out",
+                        "coverage",
+                        "vendor",
+                        "target",
+                        ".next",
+                        ".nuxt",
+                        ".output",
+                        ".svelte-kit",
+                        ".turbo",
+                        ".vercel",
+                        ".wrangler",
+                        ".venv",
+                        "venv",
+                        "__pycache__"
+                    ],
+                    "description": "Names of folders that are not scanned."
+                }
+            }
+        },
+        "colors": [
+            {
+                "id": "envIntellisense.usedForeground",
+                "description": "Text of the usage count next to a used variable.",
+                "defaults": {
+                    "dark": "#7ee2b8",
+                    "light": "#0b6b4f",
+                    "highContrast": "#7ee2b8",
+                    "highContrastLight": "#0b6b4f"
+                }
+            },
+            {
+                "id": "envIntellisense.usedBackground",
+                "description": "Background of the usage count next to a used variable.",
+                "defaults": {
+                    "dark": "#2ea97d33",
+                    "light": "#1a9c7024",
+                    "highContrast": "#00000000",
+                    "highContrastLight": "#00000000"
+                }
+            },
+            {
+                "id": "envIntellisense.unusedForeground",
+                "description": "Text of the label next to an unused variable.",
+                "defaults": {
+                    "dark": "#f0c674",
+                    "light": "#8a5300",
+                    "highContrast": "#f0c674",
+                    "highContrastLight": "#8a5300"
+                }
+            },
+            {
+                "id": "envIntellisense.unusedBackground",
+                "description": "Background of the label next to an unused variable.",
+                "defaults": {
+                    "dark": "#d9a03a2e",
+                    "light": "#d98e0026",
+                    "highContrast": "#00000000",
+                    "highContrastLight": "#00000000"
+                }
             }
         ]
     },
@@ -73,6 +164,6 @@
     ],
     "repository": {
         "type": "git",
-        "url": "https://github.com/iam-mustak-ak/env-intellisense-prime"
+        "url": "https://github.com/iam-mustak-ak/env-intellisense"
     }
 }

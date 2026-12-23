@@ -8,6 +8,28 @@ and uses [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.2.0] - 2026-12-23
+
+### Added
+
+-   Support for all common env syntax: lowercase, dotted and dashed keys, `export`, spaces around `=`, `KEY: value`, JSON, bare keys and multi-line quoted values.
+-   Support for more env files, including `*.env`, `.envrc`, `.flaskenv` and `.dev.vars`, plus custom names.
+-   Usage detection for 25+ languages, shell scripts, Docker, Compose and CI files, and for destructuring such as `const { X } = process.env`.
+-   Hover card with definitions and usages, and navigation from code to env files.
+-   Status bar summary and a command to browse all variables.
+-   Settings and theme colors.
+
+### Changed
+
+-   Redesigned inline usage as colored labels.
+-   Only changed files are scanned again, and unsaved edits are included.
+-   Usages in commented-out lines are no longer counted.
+-   Ctrl / Cmd + Click in env files now works on the key rather than the whole line.
+
+### Fixed
+
+-   `process.env.X` and `import.meta.env.X` were counted twice.
+
 ## [1.1.3] - 2026-01-30
 
 ### Added

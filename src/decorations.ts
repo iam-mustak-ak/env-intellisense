@@ -1,71 +1,76 @@
 import * as vscode from "vscode";
-import { envUsageInfo } from "./state";
+import { getConfig } from "./config";
+import { EnvIndex, isEnvFile } from "./envIndex";
+import { parseEnv } from "./envParser";
+import { fileSummary, usageLabel } from "./format";
 
-export const envDecorationType = vscode.window.createTextEditorDecorationType({
-    after: {
-        color: "#888",
-        margin: "0 0 0 1em",
-    },
-});
+// The decoration API has no padding or radius options. `textDecoration` is
+// written to the stylesheet as is, so further CSS can be appended to it.
+const PILL_CSS =
+    "none; border-radius: 999px; padding: 0.1em 0.7em; font-size: 0.85em; font-weight: 600;";
+const FILES_CSS = "none; font-size: 0.9em;";
 
-/**
- * Decorate an open `.env` file in the editor by appending usage
- * information (used/unused and file snippets) to each environment key line.
- */
-export function decorateEnvFile(editor: vscode.TextEditor) {
-    const doc = editor.document;
-
-    if (!doc.fileName.includes(".env")) {
-        return;
-    }
-
-    const decorations: vscode.DecorationOptions[] = [];
-
-    for (let i = 0; i < doc.lineCount; i++) {
-        const fullLineText = doc.lineAt(i).text;
-        const line = fullLineText.trim();
-
-        if (!line || line.startsWith("#")) {
-            continue;
-        }
-
-        const match = line.match(/^([A-Z0-9_]+)=/);
-        if (!match) {
-            continue;
-        }
-
-        const envName = match[1];
-        const usage = envUsageInfo.get(envName);
-
-        const count = usage?.count ?? 0;
-
-        // show max 3 files to keep UI clean
-        const files =
-            usage && usage.files.size > 0
-                ? [...usage.files].slice(0, 3).join(", ")
-                : "";
-
-        const extraFilesCount =
-            usage && usage.files.size > 3 ? ` +${usage.files.size - 3}` : "";
-
-        const suffix =
-            count > 0
-                ? `  # used: ${count} (${files}${extraFilesCount})`
-                : `  # unused`;
-
-        decorations.push({
-            range: new vscode.Range(
-                new vscode.Position(i, fullLineText.length),
-                new vscode.Position(i, fullLineText.length)
+function createPill(color: string) {
+    return vscode.window.createTextEditorDecorationType({
+        rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
+        before: {
+            margin: "0 0 0 2em",
+            color: new vscode.ThemeColor(`envIntellisense.${color}Foreground`),
+            backgroundColor: new vscode.ThemeColor(
+                `envIntellisense.${color}Background`
             ),
-            renderOptions: {
-                after: {
-                    contentText: suffix,
-                    color: "#888",
-                },
-            },
-        });
+            textDecoration: PILL_CSS,
+        },
+        after: {
+            margin: "0 0 0 0.8em",
+            color: new vscode.ThemeColor("editorCodeLens.foreground"),
+            textDecoration: FILES_CSS,
+        },
+    });
+}
+
+/** Shows a usage pill and the files using each variable in env files. */
+export class UsageDecorator implements vscode.Disposable {
+    private readonly used = createPill("used");
+    private readonly unused = createPill("unused");
+
+    constructor(private readonly index: EnvIndex) {}
+
+    refreshAll() {
+        for (const editor of vscode.window.visibleTextEditors) {
+            this.refresh(editor);
+        }
     }
 
-    editor.setDecorations(envDecorationType, decorations);
+    refresh(editor: vscode.TextEditor) {
+        const { document } = editor;
+        const { inlineUsage, maxFiles } = getConfig();
+        const used: vscode.DecorationOptions[] = [];
+        const unused: vscode.DecorationOptions[] = [];
+
+        if (inlineUsage && this.index.ready && isEnvFile(document.uri)) {
+            for (const entry of parseEnv(document.getText())) {
+                const usages = this.index.usagesOf(entry.key);
+                const files = usages.map((usage) =>
+                    vscode.workspace.asRelativePath(usage.uri)
+                );
+                const end = document.lineAt(entry.line).range.end;
+                (usages.length > 0 ? used : unused).push({
+                    range: new vscode.Range(end, end),
+                    renderOptions: {
+                        before: { contentText: usageLabel(usages.length) },
+                        after: { contentText: fileSummary(files, maxFiles) },
+                    },
+                });
+            }
+        }
+
+        editor.setDecorations(this.used, used);
+        editor.setDecorations(this.unused, unused);
+    }
+
+    dispose() {
+        this.used.dispose();
+        this.unused.dispose();
+    }
 }

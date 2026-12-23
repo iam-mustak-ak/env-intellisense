@@ -1,114 +1,82 @@
 import * as vscode from "vscode";
-import { provideEnvCompletions } from "./completions";
-import { decorateEnvFile, envDecorationType } from "./decorations";
-import { envDefinitionProvider } from "./definitions";
-import { loadEnvVariables, scanEnvUsage } from "./scanner";
+import { EnvCompletionProvider } from "./completions";
+import { CONFIG_SECTION } from "./config";
+import { UsageDecorator } from "./decorations";
+import { EnvIndex, isEnvFile } from "./envIndex";
+import {
+    EnvDefinitionProvider,
+    EnvHoverProvider,
+    showVariables,
+} from "./navigation";
+import { UsageStatusBar } from "./statusBar";
 
-let scanTimeout: NodeJS.Timeout | undefined;
+const SHOW_VARIABLES = "env-intellisense-prime.envIntellisense";
 
-/**
- * Debounce trigger for scanning environment files and project usage.
- * Waits 500ms after the last call, then reloads env variables,
- * rescans usages across the workspace, and updates decorations for
- * the active editor if it's an env file.
- */
-function debounceScan() {
-    if (scanTimeout) {
-        clearTimeout(scanTimeout);
-    }
-
-    scanTimeout = setTimeout(async () => {
-        await loadEnvVariables();
-        await scanEnvUsage();
-
-        if (vscode.window.activeTextEditor) {
-            decorateEnvFile(vscode.window.activeTextEditor);
-        }
-    }, 500);
-}
-
-/**
- * Extension activation entrypoint.
- * Registers completion provider, definition provider, filesystem watchers,
- * and sets up initial scanning of environment variables and usages.
- */
 export function activate(context: vscode.ExtensionContext) {
-    console.log("Env Usage Helper activated");
+    const index = new EnvIndex();
+    const decorator = new UsageDecorator(index);
+    const statusBar = new UsageStatusBar(index, SHOW_VARIABLES);
+    const refresh = () => {
+        decorator.refreshAll();
+        statusBar.refresh();
+    };
 
-    loadEnvVariables().then(() => {
-        scanEnvUsage();
+    const allFiles: vscode.DocumentSelector = { pattern: "**/*" };
+    const watcher = vscode.workspace.createFileSystemWatcher("**/*");
 
-        // Apply if .env already open
-        if (vscode.window.activeTextEditor) {
-            decorateEnvFile(vscode.window.activeTextEditor);
-        }
-    });
+    context.subscriptions.push(
+        index,
+        decorator,
+        statusBar,
+        watcher,
+        index.onDidChange(refresh),
 
-    vscode.window.onDidChangeActiveTextEditor((editor) => {
-        if (editor) {
-            decorateEnvFile(editor);
-        }
-    });
+        watcher.onDidChange((uri) => index.queueUpdate(uri)),
+        watcher.onDidCreate((uri) => index.queueUpdate(uri)),
+        watcher.onDidDelete((uri) => index.remove(uri)),
 
-    const provider = vscode.languages.registerCompletionItemProvider(
-        ["javascript", "typescript", "javascriptreact", "typescriptreact"],
-        {
-            provideCompletionItems(document, position) {
-                return provideEnvCompletions(document, position);
-            },
-        },
-        ".",
-        '"',
-        "'"
+        vscode.window.onDidChangeVisibleTextEditors(refresh),
+        vscode.window.onDidChangeActiveTextEditor(refresh),
+        vscode.workspace.onDidChangeTextDocument(({ document }) => {
+            index.queueUpdate(document.uri);
+            // Keep the labels attached to the right lines while typing.
+            if (isEnvFile(document.uri)) {
+                refresh();
+            }
+        }),
+        // Unsaved edits may have been discarded, so read the file again.
+        vscode.workspace.onDidCloseTextDocument((document) =>
+            index.queueUpdate(document.uri)
+        ),
+        vscode.workspace.onDidRenameFiles(() => index.scan()),
+        vscode.workspace.onDidChangeWorkspaceFolders(() => index.scan()),
+        vscode.workspace.onDidChangeConfiguration((event) => {
+            if (event.affectsConfiguration(CONFIG_SECTION)) {
+                refresh();
+                index.scan();
+            }
+        }),
+
+        vscode.languages.registerCompletionItemProvider(
+            allFiles,
+            new EnvCompletionProvider(index),
+            ...EnvCompletionProvider.triggerCharacters
+        ),
+        vscode.languages.registerDefinitionProvider(
+            allFiles,
+            new EnvDefinitionProvider(index)
+        ),
+        vscode.languages.registerHoverProvider(
+            allFiles,
+            new EnvHoverProvider(index)
+        ),
+        vscode.commands.registerCommand(SHOW_VARIABLES, () =>
+            showVariables(index)
+        )
     );
 
-    const disposable = vscode.commands.registerCommand(
-        "env-intellisense-prime.envIntellisense",
-        () => {
-            vscode.window.showInformationMessage(
-                "Env Intellisense Activated!!!"
-            );
-        }
-    );
-
-    const codeWatcher = vscode.workspace.createFileSystemWatcher(
-        "**/*.{js,ts,jsx,tsx}"
-    );
-    const envWatcher = vscode.workspace.createFileSystemWatcher("**/.env*");
-
-    const definitionProvider = vscode.languages.registerDefinitionProvider(
-        { pattern: "**/.env*" },
-        envDefinitionProvider
-    );
-
-    codeWatcher.onDidChange(debounceScan);
-    codeWatcher.onDidCreate(debounceScan);
-    codeWatcher.onDidDelete(debounceScan);
-
-    envWatcher.onDidChange(debounceScan);
-    envWatcher.onDidCreate(debounceScan);
-    envWatcher.onDidDelete(debounceScan);
-
-    context.subscriptions.push(provider);
-    context.subscriptions.push(disposable);
-    context.subscriptions.push(codeWatcher);
-    context.subscriptions.push(envWatcher);
-    context.subscriptions.push(definitionProvider);
-
-    vscode.workspace.onDidChangeTextDocument((event) => {
-        if (
-            event.document.languageId.includes("javascript") ||
-            event.document.languageId.includes("typescript") ||
-            event.document.fileName.includes(".env")
-        ) {
-            debounceScan();
-        }
-    });
+    void index.scan();
+    return index;
 }
 
-/**
- * Extension deactivation.
- */
-export function deactivate() {
-    envDecorationType.dispose();
-}
+export function deactivate() {}

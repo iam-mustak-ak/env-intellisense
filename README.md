@@ -1,161 +1,79 @@
-# env-intellisense
+# Env Intellisense
 
-**env-intellisense** is a Visual Studio Code extension that provides **IntelliSense, usage tracking, and navigation for environment variables** defined in `.env` files.
+See **where every environment variable is used**, right inside your `.env` files, with autocomplete and two-way navigation between env files and code.
 
-It helps developers understand **where environment variables are used**, **how often they are used**, and **navigate quickly** to their usage across JavaScript and TypeScript projects.
-
----
-
-## ✨ Key Features
-
--   IntelliSense for environment variables from `.env` files
--   Supports multiple access patterns:
-    `process.env`, `import.meta.env`, `env.`
--   Counts environment variable usage across the workspace
--   Displays usage count and file paths inline in `.env` files
--   Ctrl / Cmd + Click to jump directly to variable usage
--   Live updates with debounced scanning
--   Non-intrusive: does not modify `.env` files
-
----
+![Usage counts next to each variable in a .env file](images/usage.png)
 
 ## Features
 
-### Environment Variable IntelliSense
+-   **Usage at a glance.** Each variable gets a label with its number of uses and the files that use it. Unused variables stand out in amber.
+-   **Hover card.** Hover a variable in an env file or in code to see where it is defined and every line that uses it. The card never shows values.
+-   **Go to definition, both ways.** Ctrl/Cmd + Click a key in an env file to jump to its usages, or a reference in code to jump to the env files that define it.
+-   **Autocomplete** after `process.env.`, `import.meta.env.`, `os.getenv("`, `ENV["`, `${` and more.
+-   **Status bar summary** with the number of variables and unused variables in the open env file. Click it, or run **Env Intellisense: Show Variable Usage**, to browse all variables.
+-   **Live updates** as you type, including unsaved changes. Only the changed file is scanned again.
 
--   Automatically suggests environment variables defined in `.env`, `.env.local`, `.env.production`, and similar files
--   IntelliSense triggers while typing:
-    ```ts
-    process.env.
-    import.meta.env.
-    env.
-    ```
+Your files are never modified.
 
----
+## Supported env files
 
-### Multi-Syntax Environment Variable Detection
-
-The extension detects environment variables accessed using common patterns across different ecosystems:
-
-```ts
-process.env.DB_HOST;
-
-import.meta.env.VITE_API_URL;
-
-env.DB_HOST;
-
-env("DB_HOST");
-```
-
----
-
-### Workspace-wide Usage Counting with File Paths
-
--   Counts how many times each environment variable is used
--   Tracks which files contain usages
--   Example display inside `.env` files:
+`.env`, `.env.*`, `.env-*`, `.env_*`, `*.env`, `.envrc`, `.flaskenv`, `.dev.vars`, `.prod.vars`, and `env.example` style names. Add others with `envIntellisense.envFileNames`.
 
 ```env
-DB_HOST=localhost     # used: 3 (src/db.ts, src/api.ts)
-JWT_SECRET=secret    # used: 1 (auth.ts)
-UNUSED_KEY=value     # unused
+PLAIN=value
+spaced = value
+lowerCase=value
+dotted.key=value
+dashed-key=value
+export EXPORTED=value
+YAML_STYLE: value
+PASSED_THROUGH
+QUOTED="with # hash"
+MULTI_LINE="first line
+second line"
+EXPANDED="${PLAIN}/path"
 ```
 
----
+Flat JSON (`.env.json`), `set KEY=value` and PowerShell `$env:KEY = "value"` lines work too.
 
-### Inline Usage Information in `.env` Files
+## Supported usage patterns
 
--   Displays usage count and file paths beside each variable
--   Uses VS Code decorations (non-invasive)
--   Does not modify file contents
--   Safe for version control systems
+| Language | Examples |
+| --- | --- |
+| JavaScript, TypeScript, Vue, Svelte, Astro | `process.env.X`, `process.env["X"]`, `const { X } = process.env`, `import.meta.env.X`, `Bun.env.X`, `Deno.env.get("X")`, `env.X`, `env("X")`, `configService.get("X")`, `$env/static/*` imports |
+| Python | `os.environ["X"]`, `os.environ.get("X")`, `os.getenv("X")`, `env.str("X")`, `config("X")` |
+| PHP | `env('X')`, `getenv('X')`, `$_ENV['X']`, `$_SERVER['X']` |
+| Ruby | `ENV["X"]`, `ENV.fetch("X")` |
+| Go | `os.Getenv("X")`, `os.LookupEnv("X")`, `viper.GetString("X")` |
+| Rust | `env::var("X")`, `env!("X")`, `option_env!("X")` |
+| Java, Kotlin, Scala | `System.getenv("X")`, `dotenv["X"]`, `@Value("${X}")`, `sys.env("X")` |
+| C#, Dart, Swift, Elixir, C/C++ | `Environment.GetEnvironmentVariable("X")`, `Platform.environment['X']`, `environment["X"]`, `System.fetch_env!("X")`, `getenv("X")` |
+| Shell, PowerShell, Batch | `$X`, `${X:-default}`, `$env:X`, `%X%` |
+| Docker, Compose, Make, YAML, TOML, GitHub Actions | `${X}`, `$(X)`, `${{ secrets.X }}` |
 
----
+Clojure, Groovy, Haskell, Lua, Nim, Perl, R and Prisma are covered as well.
 
-### Ctrl / Cmd + Click Navigation
+## Settings
 
--   Navigate directly from `.env` variables to their usage in code
--   Shortcuts:
-    -   **Ctrl + Click** (Windows / Linux)
-    -   **Cmd + Click** (macOS)
--   If multiple usages exist, VS Code shows a location picker
+| Setting | Default | Description |
+| --- | --- | --- |
+| `envIntellisense.inlineUsage.enabled` | `true` | Show usage labels in env files |
+| `envIntellisense.inlineUsage.maxFiles` | `3` | File names listed per variable; `0` shows only the count |
+| `envIntellisense.envFileNames` | `[]` | More file names to treat as env files; `*` is a wildcard |
+| `envIntellisense.excludeFolders` | `node_modules`, `dist`, … | Folder names that are not scanned |
 
----
+Label colors can be changed through `workbench.colorCustomizations`: `envIntellisense.usedForeground`, `usedBackground`, `unusedForeground` and `unusedBackground`.
 
-### Live Updates
+## Limitations
 
--   Automatically rescans when:
-    -   JavaScript / TypeScript files change
-    -   `.env` files change
--   Uses debounced scanning to maintain performance in large projects
-
----
-
-## Supported Languages
-
--   JavaScript
--   TypeScript
--   JavaScript React (JSX)
--   TypeScript React (TSX)
-
----
+-   Names built at runtime, such as `process.env[prefix + "_URL"]`, cannot be detected, so those variables may be labelled unused.
+-   Usages are matched by name across the workspace. In a monorepo, env files that share a variable name share its usage count.
+-   Files over 1 MB and minified scripts are skipped.
 
 ## Requirements
 
--   Visual Studio Code **1.80.0 or later**
--   Project using `.env` files
--   JavaScript or TypeScript codebase
+Visual Studio Code 1.107 or later.
 
-No additional configuration is required.
+## Feedback
 
----
-
-## Extension Settings
-
-This extension does not currently contribute any user-configurable settings.
-All features work automatically after installation.
-
----
-
-## Known Issues
-
--   Initial scan may take a short time in very large projects
--   Currently focuses on JavaScript/TypeScript environments
-
----
-
-## Release Notes
-
-### 1.0.0
-
--   Initial release
--   Environment variable IntelliSense
--   Workspace-wide usage counting
--   Inline `.env` usage display
--   Ctrl / Cmd + Click navigation to usage locations
--   Live updates with debounced scanning
-
----
-
-## Following Extension Guidelines
-
-This extension follows Visual Studio Code extension best practices:
-
--   No file content modification
--   Native VS Code APIs only
--   Proper resource disposal on deactivation
-
-For more information:
-https://code.visualstudio.com/api/references/extension-guidelines
-
----
-
-## Enjoy!
-
-If you find **env-intellisense** useful:
-
--   ⭐ Rate it on the Marketplace
--   🐞 Report issues
--   💡 Suggest improvements
-
-Happy coding! 🚀
+Report issues and ideas on [GitHub](https://github.com/iam-mustak-ak/env-intellisense/issues).
